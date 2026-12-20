@@ -1,0 +1,8 @@
+{
+  "description": "一个办公文档生成与编辑空间：用户上传素材和范例，与 Muse 商量后生成和编辑 PDF、PPT、Word、Excel 等文档，并可在页面上画框指定区域。",
+  "entry": "client/dist/index.html",
+  "name": "万象工坊",
+  "platformVersion": 33,
+  "runtime": "typescript",
+  "slug": "ban-gong-wen-dang-sheng-cheng-qi"
+}

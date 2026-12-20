@@ -1,0 +1,21 @@
+# 用户数据（不进仓库）
+app.db
+app.db-wal
+app.db-shm
+blobs/
+
+# 依赖与构建产物（可重新生成）
+node_modules/
+.bun-cache/
+client/dist/
+client/dist-cvm/
+server/dist/
+.space-build/
+.space-build-cvm/
+*.tsbuildinfo
+*.tsbuildinfo.client
+*.tsbuildinfo.server
+
+# Muse 空间运行时记录
+.harness/
+audits/
