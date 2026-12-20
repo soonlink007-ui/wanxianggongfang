@@ -64,7 +64,11 @@ function Home({ onOpenDoc, onOpenGroup }: {
   onOpenDoc: (id: number, groupId: number) => void; onOpenGroup: (id: number) => void;
 }) {
   const qc = useQueryClient();
-  const groups = useQuery({ queryKey: ["groups"], queryFn: () => api.listGroups({}) });
+  const groups = useQuery({
+    queryKey: ["groups"],
+    queryFn: () => api.listGroups({}),
+    refetchInterval: 4000, // 首页也自动刷新：Muse 云端新建/改动项目，这里几秒内自动出现
+  });
   const [groupName, setGroupName] = useState("");
   const [groupNameError, setGroupNameError] = useState("");
   const createDoc = useMutation({
