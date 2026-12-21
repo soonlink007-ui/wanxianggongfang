@@ -185,7 +185,7 @@ function HelpPage({ onClose }: { onClose: () => void }) {
           <p><strong className="text-[var(--text)]">文件列表</strong>：点进自建项目、临时素材库或公共素材库，
             上面就是这个项目的文件列表，全部文件按格式分类（文档/图片/视频/音频/表格/文字/其他），
             素材与范例分开，一行一个文件、高度很小，一屏能看很多个。每行只显示图标、文件名
-            （不带扩展名、太长截断）、格式（如 MP4）、时间和大小，编辑等按钮也在同一行；
+            （不带扩展名、太长截断）、格式（如 MP4）、时间和大小，下载、放进文档等按钮也在同一行；点文件名就进入展示+编辑界面，右边按钮是下载该文件；
             点行尾的「？」展开更详细的信息（完整文件名、类型、生成或上传时间、大小、版本、来源和删除）。
             点一行就切换到该文件的展示+编辑界面，返回键回到列表。生成、新建文档等入口在文件列表下面。</p>
           <p><strong className="text-[var(--text)]">聊天小气泡</strong>：所有界面上（首页、项目页、文档和文件编辑界面）
@@ -2572,7 +2572,7 @@ function MaterialCard({ m, isExample, selectMode = false, selected = false, onTo
           onClick={() => { if (selectMode) { if (!publicShared) onToggleSelect?.(); } else onPreview(); }}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           <Icon size={17} className="shrink-0 text-[var(--accent)]" />
-          <span className="max-w-[6.8rem] truncate text-sm font-medium leading-tight min-[480px]:max-w-[13rem] lg:max-w-[18rem]">
+          <span className="max-w-[9rem] truncate text-sm font-medium leading-tight min-[480px]:max-w-[13rem] lg:max-w-[18rem]">
             {nameWithoutExt(m.name)}
           </span>
           {ext && (
@@ -2587,14 +2587,19 @@ function MaterialCard({ m, isExample, selectMode = false, selected = false, onTo
         <span className="shrink-0 text-[11px] tabular-nums text-[var(--dim)]">
           {fmtSize(m.size).replace(" ", "")}
         </span>
+        {/* 点文件名就进入展示+编辑界面；右边按钮是下载该文件，不再放编辑按钮 */}
+        {!selectMode && (m.url || m.textContent) && (
+          <button type="button" aria-label={`下载 ${m.name}`} title="下载该文件"
+            onClick={async () => {
+              try {
+                if (m.url) downloadBlob(await (await fetch(m.url)).blob(), m.name);
+                else downloadBlob(new Blob([m.textContent], { type: m.mime || "text/plain" }), m.name);
+              } catch { setDeleteError("下载没成功，请检查网络后重试。"); setDetailOpen(true); }
+            }} className={iconBtn}><Download size={15} /></button>
+        )}
         {!selectMode && !isExample && isMedia && (
-          <>
-            <button type="button" aria-label={`编辑${kind === "image" ? "图片" : kind === "video" ? "视频" : "音频"} ${m.name}`}
-              title={`编辑${kind === "image" ? "图片" : kind === "video" ? "视频" : "音频"}`}
-              onClick={onEdit} className={iconBtn}><Pencil size={15} /></button>
-            <button type="button" aria-label={`把 ${m.name} 放进文档`} title="放进文档"
-              onClick={onInsert} className={iconBtn}><Plus size={16} /></button>
-          </>
+          <button type="button" aria-label={`把 ${m.name} 放进文档`} title="放进文档"
+            onClick={onInsert} className={iconBtn}><Plus size={16} /></button>
         )}
         {!selectMode && !isExample && !isMedia && (
           <button type="button" aria-label={`让 Muse 用 ${m.name}`} title="让 Muse 用它"
@@ -2620,6 +2625,7 @@ function MaterialCard({ m, isExample, selectMode = false, selected = false, onTo
             {publicShared && sourceLabel !== "公共素材库共用" ? " · 公共素材库共用" : ""}
             {m.mime ? ` · ${m.mime}` : ""}
           </p>
+          {deleteError && <p role="alert" className="text-[#c73e2e]">{deleteError}</p>}
           {!!m.meta.generatedDoc && (
             <p className="text-[#2e7d6b]">已登记为素材，新建文档时可直接采用它</p>
           )}
@@ -2631,14 +2637,8 @@ function MaterialCard({ m, isExample, selectMode = false, selected = false, onTo
           )}
           {!selectMode && (
             <div className="mt-1.5 flex flex-wrap gap-1.5" role="toolbar" aria-label={`${m.name} 操作`}>
-              <button type="button" onClick={onPreview}
-                className="min-h-9 rounded-lg bg-[var(--surface)] px-3 font-medium text-[var(--accent)]">打开编辑</button>
               {!isExample && isMedia && (
-                <>
-                  <button type="button" onClick={onEdit} className="flex min-h-9 items-center gap-1 rounded-lg bg-[var(--surface)] px-3">
-                    <Pencil size={13} />编辑{kind === "image" ? "图片" : kind === "video" ? "视频" : "音频"}</button>
-                  <button type="button" onClick={onInsert} className="min-h-9 rounded-lg bg-[var(--surface)] px-3">放进文档</button>
-                </>
+                <button type="button" onClick={onInsert} className="min-h-9 rounded-lg bg-[var(--surface)] px-3">放进文档</button>
               )}
               {!isExample && !isMedia && (
                 <button type="button" onClick={onFocus} className="min-h-9 rounded-lg bg-[var(--surface)] px-3">让 Muse 用它</button>
@@ -2896,6 +2896,8 @@ function DocFileRow({ d, onOpen, onDelete }: {
   onOpen: () => void; onDelete: () => void;
 }) {
   const [detailOpen, setDetailOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const Icon = FORMAT_ICON[d.format] ?? FileText;
   const ext = (FORMAT_INFO.find((f) => f.id === d.format)?.ext ?? d.format).toUpperCase();
   return (
@@ -2904,7 +2906,7 @@ function DocFileRow({ d, onOpen, onDelete }: {
         <button type="button" title={d.title} aria-label={`打开文档 ${d.title}`} onClick={onOpen}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
           <Icon size={17} className="shrink-0 text-[var(--accent)]" />
-          <span className="max-w-[8.5rem] truncate text-sm font-medium leading-tight min-[480px]:max-w-[13rem] lg:max-w-[18rem]">
+          <span className="max-w-[10.5rem] truncate text-sm font-medium leading-tight min-[480px]:max-w-[13rem] lg:max-w-[18rem]">
             {nameWithoutExt(d.title)}
           </span>
           <span className="shrink-0 rounded bg-[var(--bg)] px-1 py-0.5 text-[10px] font-semibold leading-none text-[var(--dim)]">
@@ -2914,9 +2916,40 @@ function DocFileRow({ d, onOpen, onDelete }: {
         <span className="shrink-0 text-[11px] tabular-nums text-[var(--dim)]" title={fmtDateTime(d.updatedAt)}>
           {fmtShortTime(d.updatedAt)}
         </span>
-        <button type="button" aria-label={`编辑文档 ${d.title}`} title="打开编辑" onClick={onOpen}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--bg)] text-[var(--accent)] active:bg-[var(--border)]">
-          <Pencil size={15} />
+        {/* 点文件名进入编辑/展示；右边按钮是下载该文档 */}
+        <button type="button" aria-label={`下载文档 ${d.title}`} title="下载该文档"
+          disabled={downloading}
+          onClick={async () => {
+            setDownloading(true); setDownloadError("");
+            try {
+              const r = await api.getProject({ id: d.id });
+              const data = r.data;
+              if (!data?.project.doc) { setDownloadError("这份文档还没内容，点文件名进去生成后再下载。"); setDetailOpen(true); return; }
+              const doc = data.project.doc as Doc;
+              const matMap = new Map(data.materials.map((m) => [m.id, m as Material]));
+              const { toCsv, toDocx, toMarkdown, toOpml, toPptx, toText, toXlsx } = await import("./exporters");
+              const name = (doc.title || d.title).replace(/[\\/:*?"<>|]/g, " ");
+              if (d.format === "docx") downloadBlob(await toDocx(doc, matMap), `${name}.docx`);
+              else if (d.format === "pptx") downloadBlob(await toPptx(doc, matMap), `${name}.pptx`);
+              else if (d.format === "xlsx") downloadBlob(await toXlsx(doc, matMap), `${name}.xlsx`);
+              else if (d.format === "markdown") downloadBlob(new Blob([toMarkdown(doc, matMap)], { type: "text/markdown" }), `${name}.md`);
+              else if (d.format === "text") downloadBlob(new Blob([toText(doc)], { type: "text/plain" }), `${name}.txt`);
+              else if (d.format === "csv") downloadBlob(new Blob([toCsv(doc)], { type: "text/csv" }), `${name}.csv`);
+              else if (d.format === "mindmap") downloadBlob(new Blob([toOpml(doc)], { type: "text/x-opml" }), `${name}.opml`);
+              else if (d.format === "video" || d.format === "audio") {
+                const media = data.materials.filter((m) => mediaKind(m as Material) === d.format);
+                const m = media[media.length - 1];
+                if (!m?.url) { setDownloadError(`还没有${d.format === "video" ? "视频" : "音频"}成片，点文件名进去生成后再下载。`); setDetailOpen(true); return; }
+                downloadBlob(await (await fetch(m.url)).blob(), m.name);
+              } else {
+                // PDF/图片版面要在文档界面里按页面渲染导出；列表里先下载 Markdown 内容
+                downloadBlob(new Blob([toMarkdown(doc, matMap)], { type: "text/markdown" }), `${name}.md`);
+              }
+            } catch { setDownloadError("下载没成功，请检查网络后重试。"); setDetailOpen(true); }
+            finally { setDownloading(false); }
+          }}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--bg)] text-[var(--accent)] active:bg-[var(--border)] disabled:opacity-50">
+          <Download size={15} />
         </button>
         <button type="button" aria-expanded={detailOpen}
           aria-label={`${detailOpen ? "收起" : "查看"}文档 ${d.title} 的详细信息`}
@@ -2932,9 +2965,11 @@ function DocFileRow({ d, onOpen, onDelete }: {
             {formatLabel(d.format)}文档 · {d.hasDoc ? "已生成，可导出" : "还没内容，点开添加"}
             {` · 第 ${d.version} 版 · 更新于 ${fmtDateTime(d.updatedAt)}`}
           </p>
+          {(d.format === "pdf" || d.format === "image") && (
+            <p>列表里的下载按钮下载 Markdown 内容；要 PDF/图片版面，点文件名进文档后用「导出」。</p>
+          )}
+          {downloadError && <p role="alert" className="text-[#c73e2e]">{downloadError}</p>}
           <div className="mt-1.5 flex flex-wrap gap-1.5" role="toolbar" aria-label={`${d.title} 操作`}>
-            <button type="button" onClick={onOpen}
-              className="min-h-9 rounded-lg bg-[var(--surface)] px-3 font-medium text-[var(--accent)]">打开编辑</button>
             <button type="button" aria-label={`删除文档 ${d.title}`} onClick={onDelete}
               className="ml-auto flex min-h-9 items-center gap-1 rounded-lg bg-[#fdf0ee] px-3 font-medium text-[#c73e2e] active:bg-[#fbe3df]">
               <Trash2 size={15} />删除</button>
