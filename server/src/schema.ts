@@ -34,6 +34,12 @@ export const materials = sqliteTable("materials", {
   linkPage: integer("link_page").notNull().default(-1),
   linkBlock: integer("link_block").notNull().default(-1),
 groupId: integer("group_id").notNull().default(0),
+  // 修改提示词框：素材编辑/展示界面下方，用户和 Muse 都可见、可编辑的同一条提示词。
+  // 用户提修改/新建要求，Muse 把要求整理成提示词写进这里再执行；用户可亲手改，
+  // Muse 执行前读这里的最新版。promptBy: user=用户写的/改的，claude=Muse 整理的。
+  prompt: text("prompt").notNull().default(""),
+  promptBy: text("prompt_by").notNull().default(""),
+  promptUpdatedAt: integer("prompt_updated_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });

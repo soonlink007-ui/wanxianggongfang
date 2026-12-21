@@ -1,6 +1,7 @@
 // 导出器：Word 用开源 docx 库；PPT/Excel 按 OOXML 规范用 JSZip 打包
 // （参照 OOXML 开放规范实现）；
-// PDF/图片用 html2canvas + jsPDF 渲染预览页，保留中文排版。
+// PDF/图片用 html-to-image（MIT，支持现代 CSS 颜色）+ jsPDF 渲染预览页，保留中文排版。
+// 旧的 html2canvas 解析不了 Tailwind v4 的 oklch 颜色会导出失败，已替换。
 import { ZipWriter } from "./zip";
 import { AlignmentType, Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { escXml, fetchBytes, type Block, type Doc, type Material } from "./types";
@@ -8,9 +9,11 @@ import { escXml, fetchBytes, type Block, type Doc, type Material } from "./types
 type MatMap = Map<number, Material>;
 const matOf = (b: Block, mats: MatMap) => (b.materialId!= null? mats.get(b.materialId): undefined);
 const extOf = (m: Material) => {
+// 以真实类型为准：生成图实际是 webp 时文件名可能写成 .jpg，按名字导出会打不开
+const byMime: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/x-m4a": "m4a", "audio/mp4": "m4a" };
+const hit = byMime[m.mime]; if (hit) return hit;
 const e = m.name.split(".").pop()?.toLowerCase()?? "";
 if (["jpg", "jpeg", "png", "gif", "webp", "mp4", "mov", "mp3", "wav", "m4a"].includes(e)) return e === "jpeg"? "jpg": e;
-if (m.mime === "image/png") return "png";
 if (m.mime.startsWith("image/")) return "jpg";
 if (m.mime.startsWith("video/")) return "mp4";
 if (m.mime.startsWith("audio/")) return "mp3";
@@ -325,12 +328,12 @@ return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlforma
 
 // ---------- PDF / 图片（渲染预览页） ----------
 export async function pagesToPdf(pageEls: HTMLElement[], landscape: boolean): Promise<Blob> {
-const html2canvas = (await import("html2canvas")).default;
+const { toCanvas } = await import("html-to-image");
 const { jsPDF} = await import("jspdf");
 const pdf = new jsPDF({ orientation: landscape? "landscape": "portrait", unit: "mm", format: "a4"});
 const pw = landscape? 297: 210, ph = landscape? 210: 297;
 for (let i = 0; i < pageEls.length; i++) {
-const canvas = await html2canvas(pageEls[i]!, { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false});
+const canvas = await toCanvas(pageEls[i]!, { pixelRatio: 2, backgroundColor: "#ffffff", cacheBust: true });
 const img = canvas.toDataURL("image/jpeg", 0.92);
 const ratio = canvas.height / canvas.width;
 let w = pw, h = pw * ratio;
@@ -341,10 +344,10 @@ pdf.addImage(img, "JPEG", (pw - w) / 2, 0, w, h);
 return pdf.output("blob");
 }
 export async function pagesToPng(pageEls: HTMLElement[]): Promise<Blob> {
-const html2canvas = (await import("html2canvas")).default;
+const { toCanvas } = await import("html-to-image");
 const canvases: HTMLCanvasElement[] = [];
 for (const el of pageEls) {
-canvases.push(await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false}));
+canvases.push(await toCanvas(el, { pixelRatio: 2, backgroundColor: "#ffffff", cacheBust: true }));
 }
 const w = Math.max(...canvases.map((c) => c.width));
 const h = canvases.reduce((s, c) => s + c.height, 0);

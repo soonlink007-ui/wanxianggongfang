@@ -21,6 +21,8 @@ export interface Material {
   id: number; kind: string; name: string; mime: string; size: number;
   textContent: string; meta: Record<string, unknown>; version: number;
   url: string; createdAt: string; updatedAt: string;
+  // 修改提示词框：用户和 Muse 都可见、可编辑的同一条提示词
+  prompt: string; promptBy: string; promptUpdatedAt: string;
 }
 export interface Msg {
   id: number; role: string; text: string;
